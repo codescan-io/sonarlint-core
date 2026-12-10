@@ -285,10 +285,10 @@ class SonarPluginRequirementsCheckerTests {
   @Test
   void load_plugin_having_satisfied_nodejs(@TempDir Path storage) throws IOException {
     var fakePlugin = fakePlugin(storage, "fake.jar",
-      path -> createPluginManifest(path, FAKE_PLUGIN_KEY, V1_0, withNodejsMinVersion("10.1.2")));
+      path -> createPluginManifest(path, FAKE_PLUGIN_KEY, V1_0, withNodejsMinVersion("18.17.0")));
     Set<Path> jars = Set.of(fakePlugin);
 
-    var loadedPlugins = underTest.checkRequirements(jars, NONE, null, Optional.of(Version.create("10.1.3")), false);
+    var loadedPlugins = underTest.checkRequirements(jars, NONE, null, Optional.of(Version.create("22.1.0")), false);
 
     assertThat(loadedPlugins.values())
       .extracting(r -> r.getPlugin().getKey(), PluginRequirementsCheckResult::isSkipped)
@@ -298,10 +298,10 @@ class SonarPluginRequirementsCheckerTests {
   @Test
   void load_plugin_having_satisfied_nodejs_nightly(@TempDir Path storage) throws IOException {
     var fakePlugin = fakePlugin(storage, "fake.jar",
-      path -> createPluginManifest(path, FAKE_PLUGIN_KEY, V1_0, withNodejsMinVersion("15.0.0")));
+      path -> createPluginManifest(path, FAKE_PLUGIN_KEY, V1_0, withNodejsMinVersion("18.17.0")));
     Set<Path> jars = Set.of(fakePlugin);
 
-    var loadedPlugins = underTest.checkRequirements(jars, NONE, null, Optional.of(Version.create("15.0.0-nightly20200921039c274dde")), false);
+    var loadedPlugins = underTest.checkRequirements(jars, NONE, null, Optional.of(Version.create("22.0.0-nightly20200921039c274dde")), false);
 
     assertThat(loadedPlugins.values())
       .extracting(r -> r.getPlugin().getKey(), PluginRequirementsCheckResult::isSkipped)
@@ -311,28 +311,54 @@ class SonarPluginRequirementsCheckerTests {
   @Test
   void load_plugin_skip_plugins_having_unsatisfied_nodejs_version(@TempDir Path storage) throws IOException {
     var fakePlugin = fakePlugin(storage, "fake.jar",
-      path -> createPluginManifest(path, FAKE_PLUGIN_KEY, V1_0, withNodejsMinVersion("10.1.2")));
+      path -> createPluginManifest(path, FAKE_PLUGIN_KEY, V1_0, withNodejsMinVersion("22.1.2")));
     Set<Path> jars = Set.of(fakePlugin);
 
-    var loadedPlugins = underTest.checkRequirements(jars, NONE, null, Optional.of(Version.create("10.1.1")), false);
+    var loadedPlugins = underTest.checkRequirements(jars, NONE, null, Optional.of(Version.create("22.1.1")), false);
 
     assertThat(loadedPlugins.values())
       .extracting(r -> r.getPlugin().getKey(), PluginRequirementsCheckResult::isSkipped, p -> p.getSkipReason().orElse(null))
-      .containsOnly(tuple("pluginkey", true, new SkipReason.UnsatisfiedRuntimeRequirement(RuntimeRequirement.NODEJS, "10.1.1", "10.1.2")));
-    assertThat(logsWithoutStartStop()).contains("Plugin 'pluginkey' requires Node.js 10.1.2 while current is 10.1.1. Skip loading it.");
+      .containsOnly(tuple("pluginkey", true, new SkipReason.UnsatisfiedRuntimeRequirement(RuntimeRequirement.NODEJS, "22.1.1", "22.1.2")));
+    assertThat(logsWithoutStartStop()).contains("Plugin 'pluginkey' requires Node.js 22.1.2 while current is 22.1.1. Skip loading it.");
+  }
+
+  @Test
+  void load_plugin_skip_plugins_when_nodejs_is_below_codescan_minimum_even_if_plugin_accepts_it(@TempDir Path storage) throws IOException {
+    var fakePlugin = fakePlugin(storage, "fake.jar",
+      path -> createPluginManifest(path, FAKE_PLUGIN_KEY, V1_0, withNodejsMinVersion("18.17.0")));
+    Set<Path> jars = Set.of(fakePlugin);
+
+    var loadedPlugins = underTest.checkRequirements(jars, NONE, null, Optional.of(Version.create("20.17.0")), false);
+
+    assertThat(loadedPlugins.values())
+      .extracting(r -> r.getPlugin().getKey(), PluginRequirementsCheckResult::isSkipped, p -> p.getSkipReason().orElse(null))
+      .containsOnly(tuple("pluginkey", true, new SkipReason.UnsatisfiedRuntimeRequirement(RuntimeRequirement.NODEJS, "20.17.0", "22.0.0")));
+    assertThat(logsWithoutStartStop()).contains("Plugin 'pluginkey' requires Node.js 22.0.0 while current is 20.17.0. Skip loading it.");
+  }
+
+  @Test
+  void load_plugin_not_needing_nodejs_without_nodejs(@TempDir Path storage) throws IOException {
+    var fakePlugin = fakePlugin(storage, "fake.jar", path -> createPluginManifest(path, FAKE_PLUGIN_KEY, V1_0));
+    Set<Path> jars = Set.of(fakePlugin);
+
+    var loadedPlugins = underTest.checkRequirements(jars, NONE, null, Optional.empty(), false);
+
+    assertThat(loadedPlugins.values())
+      .extracting(r -> r.getPlugin().getKey(), PluginRequirementsCheckResult::isSkipped)
+      .containsOnly(tuple("pluginkey", false));
   }
 
   @Test
   void load_plugin_skip_plugins_having_unsatisfied_nodejs(@TempDir Path storage) throws IOException {
     var fakePlugin = fakePlugin(storage, "fake.jar",
-      path -> createPluginManifest(path, FAKE_PLUGIN_KEY, V1_0, withNodejsMinVersion("10.1.2")));
+      path -> createPluginManifest(path, FAKE_PLUGIN_KEY, V1_0, withNodejsMinVersion("18.17.0")));
     Set<Path> jars = Set.of(fakePlugin);
 
     var loadedPlugins = underTest.checkRequirements(jars, NONE, null,  Optional.empty(), false);
 
     assertThat(loadedPlugins.values()).extracting(r -> r.getPlugin().getKey(), PluginRequirementsCheckResult::isSkipped, p -> p.getSkipReason().orElse(null))
-      .containsOnly(tuple("pluginkey", true, new SkipReason.UnsatisfiedRuntimeRequirement(RuntimeRequirement.NODEJS, null, "10.1.2")));
-    assertThat(logsWithoutStartStop()).contains("Plugin 'pluginkey' requires Node.js 10.1.2. Skip loading it.");
+      .containsOnly(tuple("pluginkey", true, new SkipReason.UnsatisfiedRuntimeRequirement(RuntimeRequirement.NODEJS, null, "22.0.0")));
+    assertThat(logsWithoutStartStop()).contains("Plugin 'pluginkey' requires Node.js 22.0.0. Skip loading it.");
   }
 
   @Test

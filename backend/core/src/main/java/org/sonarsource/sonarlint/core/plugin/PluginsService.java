@@ -163,6 +163,10 @@ public class PluginsService {
     return Set.copyOf(pluginsToLoadByKey.values());
   }
 
+  public boolean usesConnectedModeEmbeddedPlugin(String connectionId, String pluginKey) {
+    return getEmbeddedPluginPathsByKey(connectionId).containsKey(pluginKey);
+  }
+
   private Map<String, Path> getEmbeddedPluginPathsByKey(String connectionId) {
     if (supportsCustomSecrets(connectionId)) {
       var embeddedPluginsExceptSecrets = new HashMap<>(connectedModeEmbeddedPluginPathsByKey);

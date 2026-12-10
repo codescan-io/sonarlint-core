@@ -39,6 +39,15 @@ public class SonarPluginRequirementsChecker {
 
   private static final SonarLintLogger LOG = SonarLintLogger.get();
   private static final String OLD_SONARTS_PLUGIN_KEY = "typescript";
+  /**
+   * CodeScan: the lowest Node.js version we accept for any analyzer that needs Node.js.
+   * The JavaScript analyzer jar declares an older minimum (18.17.0), but its bundled bridge server
+   * asks for Node.js 22 or newer ({@code "engines": {"node": ">=22"}} in its package.json). With an
+   * older Node.js the bridge can fail to start, which only shows up as a "Failed to start the bridge
+   * server" error during analysis. Raising the minimum here makes the analyzer get skipped instead,
+   * and the IDE then tells the user which Node.js version is needed.
+   */
+  static final Version CODESCAN_MIN_NODEJS_VERSION = Version.create("22.0.0");
 
   private final Version implementedPluginApiVersion;
 
@@ -107,7 +116,7 @@ public class SonarPluginRequirementsChecker {
       return new PluginRequirementsCheckResult(plugin,
         new SkipReason.UnsatisfiedRuntimeRequirement(RuntimeRequirement.JRE, jreCurrentVersion.toString(), jreMinVersion.toString()));
     }
-    var nodeMinVersion = plugin.getNodeJsMinVersion();
+    var nodeMinVersion = withCodeScanNodeJsFloor(plugin.getNodeJsMinVersion());
     if (nodeMinVersion != null) {
       if (nodeCurrentVersion.isEmpty()) {
         LOG.debug("Plugin '{}' requires Node.js {}. Skip loading it.", plugin.getName(), nodeMinVersion);
@@ -120,6 +129,14 @@ public class SonarPluginRequirementsChecker {
     }
 
     return new PluginRequirementsCheckResult(plugin, null);
+  }
+
+  @Nullable
+  static Version withCodeScanNodeJsFloor(@Nullable Version declaredNodeMinVersion) {
+    if (declaredNodeMinVersion == null) {
+      return null;
+    }
+    return declaredNodeMinVersion.compareToIgnoreQualifier(CODESCAN_MIN_NODEJS_VERSION) >= 0 ? declaredNodeMinVersion : CODESCAN_MIN_NODEJS_VERSION;
   }
 
   /**

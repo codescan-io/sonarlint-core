@@ -252,9 +252,13 @@ public class AnalysisService {
   public GetAnalysisConfigResponse getAnalysisConfig(String configScopeId, boolean hotspotsOnly) {
     var bindingOpt = configurationRepository.getEffectiveBinding(configScopeId);
     var activeNodeJs = nodeJsService.getActiveNodeJs();
-    var userAnalysisProperties = userAnalysisPropertiesRepository.getUserProperties(configScopeId);
-    // if client (IDE) has specified a bundle path, use it
-    if (this.esLintBridgeServerPath != null) {
+    // copy: the repository hands back its stored map, and the bundle path must not stick to it
+    var userAnalysisProperties = new HashMap<>(userAnalysisPropertiesRepository.getUserProperties(configScopeId));
+    // CodeScan: the IDE's bridge bundle only fits the IDE's own JavaScript analyzer. A server-provided analyzer of another
+    // version speaks a different protocol to its bridge (e.g. 13.x uses gRPC, 10.x HTTP), so it must deploy its own bundle.
+    var usesClientJsAnalyzer = bindingOpt.map(binding -> pluginsService.usesConnectedModeEmbeddedPlugin(binding.getConnectionId(), SonarLanguage.JS.getPluginKey()))
+      .orElse(true);
+    if (this.esLintBridgeServerPath != null && usesClientJsAnalyzer) {
       userAnalysisProperties.put(SONAR_INTERNAL_BUNDLE_PATH_ANALYSIS_PROP, this.esLintBridgeServerPath.toString());
     }
     var nodeJsDetailsDto = activeNodeJs == null ? null : new NodeJsDetailsDto(activeNodeJs.getPath(), activeNodeJs.getVersion().toString());

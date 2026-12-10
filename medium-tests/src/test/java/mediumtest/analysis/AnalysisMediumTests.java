@@ -624,6 +624,35 @@ class AnalysisMediumTests {
   }
 
   @Test
+  void should_not_set_js_internal_bundlePath_when_bound_project_uses_the_servers_js_analyzer(@TempDir Path baseDir) {
+    var client = newFakeClient().build();
+    backend = newBackend()
+      .withEslintBridgeServerBundlePath(baseDir.resolve("eslint-bridge"))
+      .withSonarQubeConnection("connectionId", storage -> storage.withServerVersion("9.9").withProject("projectKey"))
+      .withBoundConfigScope(CONFIG_SCOPE_ID, "connectionId", "projectKey")
+      .build(client);
+
+    var analysisProperties = backend.getAnalysisService().getAnalysisConfig(new GetAnalysisConfigParams(CONFIG_SCOPE_ID)).join().getAnalysisProperties();
+
+    assertThat(analysisProperties).doesNotContainKey("sonar.js.internal.bundlePath");
+  }
+
+  @Test
+  void should_set_js_internal_bundlePath_when_bound_project_uses_the_clients_js_analyzer(@TempDir Path baseDir) {
+    var client = newFakeClient().build();
+    backend = newBackend()
+      .withEslintBridgeServerBundlePath(baseDir.resolve("eslint-bridge"))
+      .withConnectedEmbeddedPluginAndEnabledLanguage(TestPlugin.JAVASCRIPT)
+      .withSonarQubeConnection("connectionId", storage -> storage.withServerVersion("9.9").withProject("projectKey"))
+      .withBoundConfigScope(CONFIG_SCOPE_ID, "connectionId", "projectKey")
+      .build(client);
+
+    var analysisProperties = backend.getAnalysisService().getAnalysisConfig(new GetAnalysisConfigParams(CONFIG_SCOPE_ID)).join().getAnalysisProperties();
+
+    assertThat(analysisProperties).containsEntry("sonar.js.internal.bundlePath", baseDir.resolve("eslint-bridge").toString());
+  }
+
+  @Test
   void should_not_set_js_internal_bundlePath_when_not_provided() {
     var client = newFakeClient().build();
     backend = newBackend()
