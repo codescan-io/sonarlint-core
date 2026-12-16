@@ -19,6 +19,7 @@
  */
 package org.sonarsource.sonarlint.core.analysis.container.analysis.sensor;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,9 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.sonar.api.batch.sensor.Sensor;
 import org.sonar.api.batch.sensor.SensorContext;
 import org.sonar.api.batch.sensor.SensorDescriptor;
+import org.sonar.api.scanner.sensor.ProjectSensor;
+import org.sonarsource.sonarlint.core.analysis.sonarapi.DefaultSensorContext;
+import org.sonarsource.sonarlint.core.plugin.commons.container.SpringComponentContainer;
 import org.sonarsource.sonarlint.core.commons.log.ClientLogOutput;
 import org.sonarsource.sonarlint.core.commons.log.SonarLintLogTester;
 import org.sonarsource.sonarlint.core.commons.progress.ProgressMonitor;
@@ -72,6 +76,117 @@ class SensorsExecutorTests {
     executor.execute();
 
     assertThat(logTester.logs(ClientLogOutput.Level.ERROR)).contains("Error executing sensor: 'Throwing sensor'");
+  }
+
+  @Test
+  void shouldExecuteClassicSensor() {
+    var executed = new ArrayList<String>();
+    var executor = new SensorsExecutor(null, alwaysExecute(), new ProgressMonitor(null), Optional.of(List.of(new RecordingSensor("classic", executed))));
+
+    executor.execute();
+
+    assertThat(executed).containsExactly("classic");
+  }
+
+  @Test
+  void shouldExecuteProjectSensorThatIsNotASensor() {
+    var executed = new ArrayList<String>();
+    var executor = new SensorsExecutor(null, alwaysExecute(), new ProgressMonitor(null),
+      Optional.of(List.of(new RecordingProjectSensor("project-only", executed))));
+
+    executor.execute();
+
+    assertThat(executed).containsExactly("project-only");
+    assertThat(logTester.logs(ClientLogOutput.Level.DEBUG)).contains("Execute Sensor: project-only");
+  }
+
+  @Test
+  void shouldExecuteBothKindsOfSensorTogether() {
+    var executed = new ArrayList<String>();
+    var executor = new SensorsExecutor(null, alwaysExecute(), new ProgressMonitor(null),
+      Optional.of(List.of(new RecordingSensor("classic", executed), new RecordingProjectSensor("project-only", executed))));
+
+    executor.execute();
+
+    assertThat(executed).containsExactlyInAnyOrder("classic", "project-only");
+  }
+
+  @Test
+  void containerShouldInjectBothSensorAndProjectSensorExactlyOnce() {
+    var executed = new ArrayList<String>();
+    var container = new SpringComponentContainer();
+    container.add(mock(DefaultSensorContext.class), alwaysExecute(), new ProgressMonitor(null),
+      new RecordingSensor("classic", executed), new RecordingProjectSensor("project-only", executed), SensorsExecutor.class);
+    container.startComponents();
+    try {
+      container.getComponentByType(SensorsExecutor.class).execute();
+    } finally {
+      container.stopComponents();
+    }
+
+    assertThat(executed).containsExactlyInAnyOrder("classic", "project-only");
+  }
+
+  @Test
+  void shouldNotExecuteProjectSensorWhenOptimizerSaysNo() {
+    var executed = new ArrayList<String>();
+    var sensorOptimizer = mock(SensorOptimizer.class);
+    when(sensorOptimizer.shouldExecute(any())).thenReturn(false);
+    var executor = new SensorsExecutor(null, sensorOptimizer, new ProgressMonitor(null),
+      Optional.of(List.of(new RecordingProjectSensor("project-only", executed))));
+
+    executor.execute();
+
+    assertThat(executed).isEmpty();
+  }
+
+  private static SensorOptimizer alwaysExecute() {
+    var sensorOptimizer = mock(SensorOptimizer.class);
+    when(sensorOptimizer.shouldExecute(any())).thenReturn(true);
+    return sensorOptimizer;
+  }
+
+  private static class RecordingSensor implements Sensor {
+    private final String name;
+    private final List<String> executed;
+
+    RecordingSensor(String name, List<String> executed) {
+      this.name = name;
+      this.executed = executed;
+    }
+
+    @Override
+    public void describe(SensorDescriptor descriptor) {
+      descriptor.name(name);
+    }
+
+    @Override
+    public void execute(SensorContext context) {
+      executed.add(name);
+    }
+  }
+
+  /**
+   * Implements only {@link ProjectSensor}, like SonarJS 13.x WebSensor.
+   */
+  private static class RecordingProjectSensor implements ProjectSensor {
+    private final String name;
+    private final List<String> executed;
+
+    RecordingProjectSensor(String name, List<String> executed) {
+      this.name = name;
+      this.executed = executed;
+    }
+
+    @Override
+    public void describe(SensorDescriptor descriptor) {
+      descriptor.name(name);
+    }
+
+    @Override
+    public void execute(SensorContext context) {
+      executed.add(name);
+    }
   }
 
   private static class ThrowingSensor implements Sensor {

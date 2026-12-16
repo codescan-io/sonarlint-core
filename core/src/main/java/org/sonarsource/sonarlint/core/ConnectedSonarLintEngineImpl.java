@@ -180,6 +180,8 @@ public final class ConnectedSonarLintEngineImpl extends AbstractSonarLintEngine 
         }
         effectiveParams.put(paramName, paramValue);
       });
+      CustomRuleMessageDefaults.fillMissingMessage(effectiveParams, ruleOrTemplateDefinition.getParams().keySet(),
+        activeRule.getRuleKey(), activeRule.getTemplateKey());
       return effectiveParams;
     }
 
